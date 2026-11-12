@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# sync-claude-files — symlink a repo's Claude/agent config into another checkout.
+#
+#   sync-claude-files ~/src/myrepo ~/src/myrepo-worktree
+#
+# Finds every CLAUDE.md, AGENTS.md and .claude/ in the source repo and creates a
+# symlink at the same relative path in the target, so a worktree (or a second
+# clone) picks up config that is usually gitignored.
+#
+set -euo pipefail
+
+usage() {
+  cat >&2 <<'EOF'
+usage: sync-claude-files [-n] [-f] <source-repo> <target-repo>
+
+Symlinks CLAUDE.md, AGENTS.md and .claude/ from the source repo into the same
+relative locations in the target repo (or worktree).
+
+  -n, --dry-run   print what would be linked, change nothing
+  -f, --force     replace existing files/symlinks in the target
+EOF
+  exit 2
+}
+
+dry_run=false
+force=false
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -n|--dry-run) dry_run=true; shift ;;
+    -f|--force)   force=true; shift ;;
+    -h|--help)    usage ;;
+    --)           shift; break ;;
+    -*)           echo "sync-claude-files: unknown option: $1" >&2; usage ;;
+    *)            break ;;
+  esac
+done
+
+[[ $# -eq 2 ]] || usage
+
+src=$(cd -- "$1" 2>/dev/null && pwd -P) || { echo "sync-claude-files: no such directory: $1" >&2; exit 1; }
+dst=$(cd -- "$2" 2>/dev/null && pwd -P) || { echo "sync-claude-files: no such directory: $2" >&2; exit 1; }
+
+[[ "$src" != "$dst" ]] || { echo "sync-claude-files: source and target are the same directory" >&2; exit 1; }
+
+for d in "$src" "$dst"; do
+  git -C "$d" rev-parse --git-dir >/dev/null 2>&1 || {
+    echo "sync-claude-files: not a git repo: $d" >&2
+    exit 1
+  }
+done
+
+linked=0
+skipped=0
+
+link_one() {
+  local rel="$1" target="$src/$1" path="$dst/$1"
+
+  if [[ -e "$path" || -L "$path" ]]; then
+    if [[ -L "$path" && "$(readlink -- "$path")" == "$target" ]]; then
+      return
+    fi
+    if ! $force; then
+      echo "skip   $rel (exists; use -f to replace)" >&2
+      skipped=$((skipped + 1))
+      return
+    fi
+    $dry_run || rm -rf -- "$path"
+  fi
+
+  echo "link   $rel -> $target"
+  if ! $dry_run; then
+    mkdir -p -- "$(dirname -- "$path")"
+    ln -s -- "$target" "$path"
+  fi
+  linked=$((linked + 1))
+}
+
+# -print -prune on .claude so we link the directory itself and don't descend
+# into it; .git is skipped entirely.
+while IFS= read -r -d '' rel; do
+  link_one "${rel#./}"
+done < <(
+  cd -- "$src" && find . \
+    -name .git -prune -o \
+    -type d -name .claude -print0 -prune -o \
+    \( -type f -o -type l \) \( -name CLAUDE.md -o -name AGENTS.md \) -print0
+)
+
+if [[ $linked -eq 0 && $skipped -eq 0 ]]; then
+  echo "sync-claude-files: already up to date" >&2
+fi

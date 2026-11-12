@@ -3,3 +3,6 @@ worktree-*
 .hide
 spec/*
 !spec/.gitkeep
+!.claude
+completed
+

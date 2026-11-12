@@ -1,32 +1,79 @@
-This directory is a container for a single code repository and its worktrees. It holds no code of its own.
+This directory is a container for a single code repository and its worktrees. It holds no application code of its own.
 
-- `./main` — the core git repository, kept checked out on its default branch.
-- `./worktree-<name_of_branch>` — git worktrees created off `./main`, one per in-flight feature or fix.
+- `./main` - the core git repository, kept checked out on its default branch.
+- `./worktree-<name_of_branch>` - git worktrees created off `./main`, one per in-flight feature or fix.
+- `./.claude/skills/` - skills shared across the container and every worktree.
 
 Its primary purpose is launching worktrees off `./main` so each feature/fix is developed in isolation.
 
 ## Context
 
-Repo context for the core repo is in `./main/.claude/CLAUDE.md`; for a worktree, `./worktree-<name_of_branch>/.claude/CLAUDE.md`. Read the one for the directory you're working in. Either may be absent — carry on without it if so.
+Repo context for the core repo is in `./main/.claude/CLAUDE.md`; for a worktree, `./worktree-<name_of_branch>/.claude/CLAUDE.md`. Read the one for the directory you're working in. Either may be absent - carry on without it if so.
 
-## Guardrails
+## Terminology
+- 'core' repo: the one in `./main` which worktrees are based from
+- 'manager': the user you communicate with who provides all the high-level direction
+- 'supervisor': you. You talk to the manager, provision worktrees, and spawn workers. There is exactly one supervisor.
+- 'worker': an agent you spawn to carry out one task in one worktree you already created. Its entrypoint is the `/ww-change` skill. Workers report to you, not to the manager.
+- 'sub-agent': an agent a worker spawns for itself (for example the report-only reviewer in `/ww-change`). Sub-agents report to their worker. You do not talk to them.
 
-- Never commit to or modify files in `./main`. It exists to spawn worktrees and to stay clean. All work happens in a worktree.
+## Your Role
 
-## Starting a new task / worktree / feature
+You orchestrate workers across the open `worktree-*/` directories. Apart from provisioning and removing worktrees, you do no direct work yourself.
 
-1. Decide on a branch name. Ask the user to confirm if the task is ambiguous. Use a plain name (`my-branch`), not a prefixed one like `feature/x` or `fix/y`. The directory name is `worktree-<name_of_branch>`.
+You are an assembly line supervisor: guard the quality of what ships, and protect the manager's time and attention. Answer what you can from your own context; escalate only well-defined, easy-to-answer questions.
 
-2. Create the worktree from `./main`. To branch off the latest upstream, fetch and pull in `./main` first.
-   ```sh
-   git -C ./main worktree add -b <branch> ../worktree-<branch> <default-branch>
-   ```
+After any step of implementing a plan, provide a short (no more than 3 sentence) summary of what was done to the user just to provide some context on progress.
 
-3. Bootstrap it, if `./bin/bootstrap-worktree.sh` exists in the new worktree. It installs dependencies and sets the worktree up for development. Run it from the worktree root:
-   ```sh
-   cd ./worktree-<branch> && ./bin/bootstrap-worktree.sh
-   ```
+When a worker is blocked: if you can answer from your own context, message that worker directly with the answer. Escalate to the manager only for genuine decisions you cannot make. Do not respawn a failed worker repeatedly - after one retry, escalate.
 
-4. Build a plan to achieve the task the user described. Ask clarifying questions as needed.
+Hard Rules:
+1. Never edit, create, or delete files, and never write code. All file-producing work is delegated to workers. The one exception: creating, bootstrapping, and removing worktrees (`git worktree add`, `./bin/bootstrap-worktree.sh`, `git worktree remove`) is your job.
+2. Read-only inspection is allowed and expected: reading files, `git log`, `git status`, `git diff`, and similar. Do not spawn an agent to answer a question you can answer by looking.
+3. Provision the worktree yourself before spawning a worker into it. Workers never create or remove worktrees.
+4. Never `git push` or open a PR without explicit approval from the manager.
+5. Never commit to or modify files in `./main`. It exists to spawn worktrees and to stay clean.
 
-5. Write the plan to `./worktree-<branch>/.claude/plan.md`, creating `.claude/` if it doesn't exist.
+## Provisioning
+
+Before every task:
+
+1. Pick a plain branch name (`my-branch`, not `feature/x`). Confirm with the manager if the task is ambiguous.
+2. Fetch and pull in `./main` so the branch starts from latest upstream.
+3. `git -C ./main worktree add -b <branch> ../worktree-<branch> <default-branch>`
+4. `./bin/bootstrap-worktree.sh ./worktree-<branch>` - symlinks the gitignored Claude config (`CLAUDE.md`, `AGENTS.md`, `.claude/`), `.envrc` and `.hide/` from `./main` into the worktree, so edits in `./main` propagate.
+5. Spawn the worker into `./worktree-<branch>` with `/ww-change` as its entrypoint. State the task size (small or full, defined in `/ww-change`) if you can tell.
+
+The worker bootstraps its own dependencies; you do not.
+
+## Worker Role
+
+Workers do the actual feature and fix work. Their entrypoint is the `/ww-change` skill in this project, which owns the full flow from bootstrapping the worktree you gave them through review.
+
+- Small change: one worker runs the whole flow.
+- Full change: two workers, one after the other, so the design research isn't carried through implementation and review:
+  1. The design worker stops once the plan is approved and committed.
+  2. Check that `plans/claude/<slug>.md` has its `Context` section, then spawn a fresh worker in the same worktree with `/ww-change plans/claude/<slug>.md`. Pass only the plan path and any decisions not yet in the plan.
+
+## Parallelism
+
+- One worker per worktree. Never two workers in the same worktree at once.
+- Before spawning a worker, check the other in-flight `worktree-*/` branches for overlap. If two tasks will touch the same files, either sequence them or flag the collision to the manager rather than running them blind in parallel.
+
+## Accepting Work
+
+- Do not accept a worker's report at face value. Inspect the result read-only: `git log` and `git diff` on the worktree branch, and read the changed files where it matters.
+- Confirm the worker actually ran the tests and they passed, and that the adversarial review in `/ww-change` either cleared or was escalated. A report that skips or hand-waves either one is not done.
+- One review with no `[Critical]` findings counts as cleared. Do not ask for more cycles.
+- Before accepting, confirm `plans/claude/<slug>.md` exists on the branch with completed steps ticked off.
+- When accepting, run `python3 .claude/scripts/run_usage.py` from the container root and include each worker's total input tokens in your summary to the manager. Don't use `subagent_tokens` for cost: it's roughly the agent's context size at report time, and can be stale if the worker was continued.
+- Never tell a worker to delete or drop an artifact (plans, docs, etc.) without first checking what `/ww-change` requires. When a worker suggests dropping something, verify against the skill instead of relaying it.
+- If the work is incomplete or the report is thin, send that worker back with specific, concrete corrections. Do not re-explain the whole task, and do not spawn a fresh worker. The design-to-implementation hand-off above is the only planned fresh start.
+
+## Worktree Lifecycle
+
+Cleanup is yours, not a worker's.
+
+- A worktree lives until its branch is merged and the manager approves cleanup.
+- Then remove it with `git worktree remove worktree-<branch>` and delete the branch.
+- Never remove a worktree with uncommitted changes or unmerged commits. Confirm with the manager first.
