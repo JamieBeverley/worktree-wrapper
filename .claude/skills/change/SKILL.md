@@ -30,7 +30,7 @@ Full: determine whether any further information is needed for the design. If so,
 
 This step must produce a plan markdown document at `plans/claude/<slug>.md` in the repo root, containing:
 - Ordered steps, files to touch, what gets tested.
-- A `Context` section with what the implementer would otherwise re-read: file paths and line ranges, signatures to call, patterns to follow, and decisions made with their reasons.
+- A `Context` section with what the implementer would otherwise re-read: file paths and line ranges, signatures to call, patterns to follow, and the IDs of the relevant decisions (`D3`) in the design doc. Don't copy the decisions themselves.
 
 Keep the plan short for a small change. It still needs both parts.
 
@@ -38,7 +38,7 @@ Keep the plan short for a small change. It still needs both parts.
 
 Both `plans/claude/<slug>.md` and `plans/design/<slug>.md` (if produced) are committed with the branch and kept through review and merge. Never delete them or remove them from the branch, even if the repo has no existing plans.
 
-`/ww-feature-design` finishes by calling `ExitPlanMode`. Once the manager approves the plan, confirm `plans/claude/<slug>.md` exists (write it from the approved plan if not), and record any decisions from the approval in its `Context` section.
+`/ww-feature-design` finishes by calling `ExitPlanMode`. Once the manager approves the plan, confirm `plans/claude/<slug>.md` exists (write it from the approved plan if not), and record any decisions from the approval in the design doc's `Decisions` section. For a small change with no design doc, record them in the plan's `Context` section.
 
 Then:
 - Small: continue at step 2.
@@ -46,9 +46,24 @@ Then:
   - With a supervisor: it starts the new worker.
   - With a human: ask them to run `/clear`, then `/ww-change plans/claude/<slug>.md`.
 
+# Slices
+
+A full change is built one slice at a time, as stacked branches, so the manager reviews small diffs while the context is still fresh.
+
+- Each slice gets its own branch, `<branch>-<n>`, created inside the worktree. `<branch>-1` comes off `<branch>`, which carries the committed design and plan. `<branch>-<n>` comes off `<branch>-<n-1>`.
+- Each slice gets its own MR, targeting the previous slice's branch, so the MR shows only that slice's diff.
+- After a fix to a lower slice, rebase the stack with `git rebase --update-refs` from the top branch.
+- Run steps 2-6 for one slice, then STOP. Don't start the next slice until told the manager has reviewed this one. Fixes from that review go on this slice's branch, not later ones.
+
+A small change is a single slice built on `<branch>` itself, without stacking.
+
 # 2. Implement
 
-Use `plans/claude/<slug>.md` as the specification. Start from its `Context` section, and only read further when it doesn't answer what you need.
+Use `plans/claude/<slug>.md` as the specification, and implement only the current slice. Start from its `Context` section, and only read further when it doesn't answer what you need.
+
+Stick to the interfaces in the plan; the manager may have edited them by hand. If one doesn't work, say so in the report rather than quietly changing it.
+
+If a new decision comes up, add it to the design doc's `Decisions` section. If it's hard to reverse, ask before acting on it. Never silently contradict a `decided` entry - flag it and ask.
 
 As parts of the plan are completed, check them off in `plans/claude/<slug>.md` as you go to indicate progress. Commit the updated plan with the work.
 
@@ -68,7 +83,7 @@ Run `/ww-update-docs` to refresh CHANGELOG fragments, README, and any other docs
 
 # 5. Adversarial Review
 
-Note the current commit SHA, then spawn a sub-agent to run `/ww-pr-review <default-branch>`, passing the base branch as the git ref so it diffs the whole branch. The ref matters: with no ref, `/ww-pr-review` only inspects unstaged changes, and step 2 commits as it goes, so an unref'd review would see nothing.
+Note the current commit SHA, then spawn a sub-agent to run `/ww-pr-review <base>`, passing the branch this slice is built on as the git ref so it diffs the whole slice. That's the previous slice's branch, or `<branch>` for slice 1. For a small change it's `<default-branch>`. The ref matters: with no ref, `/ww-pr-review` only inspects unstaged changes, and step 2 commits as it goes, so an unref'd review would see nothing.
 
 Instruct the sub-agent to:
 - REPORT ONLY:
@@ -92,6 +107,13 @@ Cap this at three review cycles. Do not enter a fourth. Instead, escalate the re
 
 In the final report, confirm `plans/claude/<slug>.md` exists, is committed on the branch, and has every completed step ticked off. State how many review cycles ran and how the last one ended.
 
-Never `git push` or open a PR without explicit approval from the manager. Ask, then push if approved.
+Include a walkthrough of the slice, which also becomes the MR description:
+- The changes in data-flow order (entry point -> core logic -> storage/output), not file order.
+- Each step names the decision it implements (`D3`).
+- A **Drift** section listing anything that differs from the plan or the design doc, and why. Write "none" if nothing does.
+
+Keep it in the report, not in a file. `.claude/` in a worktree is symlinked to `./main`, so a file written there would land in main.
+
+Never `git push` or open a PR without explicit approval from the manager. Ask, then push if approved. For a slice, push its branch and open the MR against the previous slice's branch (or `<branch>` for slice 1), with the walkthrough as the description.
 
 Do not clean up the worktree. The supervisor removes it once the branch is merged and the manager approves.

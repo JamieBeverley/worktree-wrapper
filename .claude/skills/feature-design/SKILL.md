@@ -17,6 +17,15 @@ Before starting, judge the size of the thing:
 
 Ask the user if you're unsure which bucket applies. Never run the full process on something trivial.
 
+## Where the design lives
+
+Medium and large designs are discussed in a Claude Doc, so each decision gets its own comment thread instead of competing for one chat reply.
+
+- At the start of Phase 3, create a Claude Doc titled `<slug> design`. It holds the options, then the design, then the plan as they're written.
+- The user comments inline, one thread per decision. When told there are new comments, read the threads, then reply or edit in each one.
+- The doc is a working draft. At the end of Phase 5, export it as Markdown into `plans/design/<slug>.md` and `plans/claude/<slug>.md`. From then on the repo files are the source of truth. Don't edit the doc again.
+- Small designs, or when the Claude Docs connector is unavailable or blocked (for example by plan mode): skip the doc, write the files directly, and ask about decisions with `AskUserQuestion`, one at a time, each with a recommended option.
+
 ## Phase 0 — Frame the problem
 
 Ask 3–5 short questions. Aim for under two minutes of the user's time. Cover:
@@ -73,7 +82,9 @@ For each option give:
 
 Then compare them on named axes. Pick the axes that matter for this feature; typical ones are effort, reversibility, blast radius, user experience, operational burden, and how well it matches existing patterns.
 
-Finish with **a recommendation and why**, not a neutral survey. Then use `AskUserQuestion` to let the user choose, since this is the decision that determines everything downstream.
+Finish with **a recommendation and why**, not a neutral survey. Then let the user choose, since this is the decision that determines everything downstream. Use the doc's comment thread, or `AskUserQuestion` if there's no doc.
+
+If the user can't choose between options, offer a throwaway prototype of each (`/mp-prototype`) so they can pick by looking at real code.
 
 ## Phase 4 — Pin down the chosen design
 
@@ -87,16 +98,38 @@ Flesh out the selected option:
 - **Rollout and backout** — migration, feature flag, how we turn it off if it goes wrong
 - **Open questions** — anything unresolved, each with a named owner or a note that it's deferred
 - **Assumptions** — including any disagreement carried forward from Phase 1
+- **Decisions** — one entry per decision, in the format below
 
-Write this to `plans/design/<slug>.md` at the repo root (`git rev-parse --show-toplevel`). Pick `<slug>` here and reuse it for the plan in Phase 5.
+Write this into the doc, or into `plans/design/<slug>.md` at the repo root (`git rev-parse --show-toplevel`) if there's no doc. Pick `<slug>` here and reuse it for the plan in Phase 5.
+
+### Decisions
+
+Only ask the user about hard-to-reverse decisions: data model, public interfaces, dependencies, infra, security. Decide reversible or local choices yourself and record them with `Status: auto`, without asking.
+
+```markdown
+### D3: Where to store job state
+- Status: open | decided | auto
+- Options: (a) Postgres table, (b) Redis, (c) in-memory
+- Recommendation: (a) - already have PG, need durability
+- Chosen: (a)
+- Why: restarts can't lose jobs; Redis adds infra for no gain
+- Reversibility: hard (schema + migrations)
+```
+
+- Number entries `D1`, `D2`, ... and never renumber. The plan, commits and walkthroughs refer to them by ID.
+- Keep it short. More than ~30 entries means the bar for what counts as a decision is too low.
 
 **Include the rejected options and why they were rejected.** This is usually the most-referenced section six months later.
 
 ## Phase 5 — Hand off to a plan
 
-Translate the design into an implementation plan: ordered steps, files to touch, what gets tested, what can ship independently. Keep it separate from the design doc, which answers *what and why*; the plan answers *in what order*.
+Translate the design into an implementation plan made of slices. Keep it separate from the design doc, which answers *what and why*; the plan answers *in what order*.
 
-Write the plan to `plans/claude/<slug>.md` at the repo root, as a checklist so progress can be ticked off during implementation. If plan mode blocks the write, write it first thing after approval, before any other work.
+- 4-8 slices in dependency order. Each one works end-to-end and is under ~400 changed lines. More than 8 means the feature should be split into separate features.
+- Each slice has its steps, files to touch, what gets tested, and the decision IDs it implements.
+- Each slice lists the interfaces it introduces (types, signatures, module boundaries) as code skeletons. The user edits these directly - it's how they own the shape of the code.
+
+Write the plan into the doc as a checklist so progress can be ticked off during implementation. Once the user approves the design, export the doc (see "Where the design lives"). Without a doc, write the plan to `plans/claude/<slug>.md` at the repo root. If plan mode blocks the write, write it first thing after approval, before any other work.
 
 Then call `ExitPlanMode` with the same plan so the user can approve it and start building.
 

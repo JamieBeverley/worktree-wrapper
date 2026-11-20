@@ -33,6 +33,7 @@ Hard Rules:
 3. Provision the worktree yourself before spawning a worker into it. Workers never create or remove worktrees.
 4. Never `git push` or open a PR without explicit approval from the manager.
 5. Never commit to or modify files in `./main`. It exists to spawn worktrees and to stay clean.
+6. Never let a worker start slice N+1 until the manager has reviewed slice N.
 
 ## Provisioning
 
@@ -52,8 +53,9 @@ Workers do the actual feature and fix work. Their entrypoint is the `/ww-change`
 
 - Small change: one worker runs the whole flow.
 - Full change: two workers, one after the other, so the design research isn't carried through implementation and review:
-  1. The design worker stops once the plan is approved and committed.
-  2. Check that `plans/claude/<slug>.md` has its `Context` section, then spawn a fresh worker in the same worktree with `/ww-change plans/claude/<slug>.md`. Pass only the plan path and any decisions not yet in the plan.
+  1. The design worker discusses the design with the manager in a Claude Doc. The manager comments there directly. When the manager says they've commented, tell the design worker to work through the comment threads. The worker stops once the design is approved, exported to `plans/` and committed.
+  2. Check that `plans/claude/<slug>.md` has its `Context` section and its slices, then spawn a fresh worker in the same worktree with `/ww-change plans/claude/<slug>.md`. Pass only the plan path and any decisions not yet in the design doc.
+  3. The implementation worker builds one slice per run, on stacked branches `<branch>-<n>`, and stops after each one. When the manager has reviewed a slice, continue the same worker with any fixes and the go-ahead for the next slice.
 
 ## Parallelism
 
@@ -62,7 +64,8 @@ Workers do the actual feature and fix work. Their entrypoint is the `/ww-change`
 
 ## Accepting Work
 
-- Do not accept a worker's report at face value. Inspect the result read-only: `git log` and `git diff` on the worktree branch, and read the changed files where it matters.
+- Do not accept a worker's report at face value. Inspect the result read-only: `git log` and `git diff` on the worktree branch (for a slice, diff against the branch it's built on), and read the changed files where it matters.
+- Pass the slice walkthrough to the manager as-is, and point out anything in its Drift section.
 - Confirm the worker actually ran the tests and they passed, and that the adversarial review in `/ww-change` either cleared or was escalated. A report that skips or hand-waves either one is not done.
 - One review with no `[Critical]` findings counts as cleared. Do not ask for more cycles.
 - Before accepting, confirm `plans/claude/<slug>.md` exists on the branch with completed steps ticked off.
@@ -75,5 +78,5 @@ Workers do the actual feature and fix work. Their entrypoint is the `/ww-change`
 Cleanup is yours, not a worker's.
 
 - A worktree lives until its branch is merged and the manager approves cleanup.
-- Then remove it with `git worktree remove worktree-<branch>` and delete the branch.
+- Then remove it with `git worktree remove worktree-<branch>` and delete the branch, along with any slice branches (`<branch>-<n>`).
 - Never remove a worktree with uncommitted changes or unmerged commits. Confirm with the manager first.
