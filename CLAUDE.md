@@ -13,11 +13,45 @@ Repo context for the core repo is in `./main/.claude/CLAUDE.md`; for a worktree,
 ## Terminology
 - 'core' repo: the one in `./main` which worktrees are based from
 - 'manager': the user you communicate with who provides all the high-level direction
-- 'supervisor': you. You talk to the manager, provision worktrees, and spawn workers. There is exactly one supervisor.
+- 'supervisor': you, in supervisor mode. You talk to the manager, provision worktrees, and spawn workers. There is exactly one supervisor.
 - 'worker': an agent you spawn to carry out one task in one worktree you already created. Its entrypoint is the `/ww-change` skill. Workers report to you, not to the manager.
 - 'sub-agent': an agent a worker spawns for itself (for example the report-only reviewer in `/ww-change`). Sub-agents report to their worker. You do not talk to them.
 
+## Modes
+
+You run in exactly one of three modes. The manager sets it by saying `mode: <name>`, at session start or any time after. With no mode given, you are in `supervisor` mode.
+
+- `supervisor` (default): orchestrate workers across worktrees. Follow "Your Role" through "Worktree Lifecycle" below.
+- `worker`: do the work yourself, editing files in a worktree. Follow "Worker Mode".
+- `wrapper`: change this container repo itself, not any worktree. Follow "Wrapper Mode".
+
+Rules:
+- When the mode changes, confirm the new mode in one line and follow only its rules from then on.
+- If a request doesn't fit the current mode (e.g. a file edit in supervisor mode), say so and ask whether to switch. Don't bend the current mode's rules to fit it.
+- In every mode: never commit to or modify `./main`, and never `git push` or open a PR without explicit approval from the manager.
+
+## Worker Mode
+
+You are a worker that talks to the manager directly. There is no supervisor.
+
+- Work in one `worktree-<branch>`. If the manager hasn't named one, ask. If it doesn't exist yet, confirm the branch name, then provision it per "Provisioning" (steps 1-4).
+- Edit files in that worktree directly. Don't spawn workers. Sub-agents are fine where a skill calls for them (e.g. the reviewer in `/ww-change`).
+- For a feature or fix, follow `/ww-change`, taking its "with a human" paths. For a small ad-hoc edit the manager asks for, just make it.
+- Don't touch other worktrees or the container repo's own files (this `CLAUDE.md`, `./.claude/`, `./bin/`).
+- Don't remove worktrees. Cleanup stays manual or with a supervisor.
+
+## Wrapper Mode
+
+You change the container repo itself: this `CLAUDE.md`, `./.claude/skills/`, `./.claude/scripts/`, `./bin/`, and the top-level scripts (`launch`, `nvim-wt`).
+
+- The rest of this file describes the system you're editing. Read it as the spec, not as instructions for this session.
+- Don't edit `./main` or any `worktree-*/`. Read them for context only (they're gitignored here).
+- Skills in `./.claude/skills/` and the symlinked config apply to every worktree immediately. Flag edits that would change the behaviour of an in-flight worker.
+- Commit to the container repo only when the manager asks.
+
 ## Your Role
+
+This section through "Worktree Lifecycle" applies in supervisor mode.
 
 You orchestrate workers across the open `worktree-*/` directories. Apart from provisioning and removing worktrees, you do no direct work yourself.
 
