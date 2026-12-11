@@ -88,7 +88,7 @@ Workers do the actual feature and fix work. Their entrypoint is the `/ww-change`
 - Small change: one worker runs the whole flow.
 - Full change: two workers, one after the other, so the design research isn't carried through implementation and review:
   1. The design worker discusses the design with the manager in a Claude Doc. The manager comments there directly. When the manager says they've commented, tell the design worker to work through the comment threads. The worker stops once the design is approved, exported to `plans/` and committed.
-  2. Check that `plans/claude/<slug>.md` has its `Context` section and its slices, then spawn a fresh worker in the same worktree with `/ww-change plans/claude/<slug>.md`. Pass only the plan path and any decisions not yet in the design doc.
+  2. Check that `plans/implementation/<slug>.md` has its `Context` section and its slices, then spawn a fresh worker in the same worktree with `/ww-change plans/implementation/<slug>.md`. Pass only the plan path and any decisions not yet in the design doc.
   3. The implementation worker builds one slice per run, on stacked branches `<branch>-<n>`, and stops after each one. When the manager has reviewed a slice, continue the same worker with any fixes and the go-ahead for the next slice.
 
 ## Parallelism
@@ -102,7 +102,7 @@ Workers do the actual feature and fix work. Their entrypoint is the `/ww-change`
 - Pass the slice walkthrough to the manager as-is, and point out anything in its Drift section.
 - Confirm the worker actually ran the tests and they passed, and that the adversarial review in `/ww-change` either cleared or was escalated. A report that skips or hand-waves either one is not done.
 - One review with no `[Critical]` findings counts as cleared. Do not ask for more cycles.
-- Before accepting, confirm `plans/claude/<slug>.md` exists on the branch with completed steps ticked off.
+- Before accepting, confirm `plans/implementation/<slug>.md` exists on the branch with completed steps ticked off.
 - When accepting, run `python3 .claude/scripts/run_usage.py` from the container root and include each worker's total input tokens in your summary to the manager. Don't use `subagent_tokens` for cost: it's roughly the agent's context size at report time, and can be stale if the worker was continued.
 - Never tell a worker to delete or drop an artifact (plans, docs, etc.) without first checking what `/ww-change` requires. When a worker suggests dropping something, verify against the skill instead of relaying it.
 - If the work is incomplete or the report is thin, send that worker back with specific, concrete corrections. Do not re-explain the whole task, and do not spawn a fresh worker. The design-to-implementation hand-off above is the only planned fresh start.

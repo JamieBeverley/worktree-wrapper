@@ -23,7 +23,7 @@ Medium and large designs are discussed in a Claude Doc, so each decision gets it
 
 - At the start of Phase 3, create a Claude Doc titled `<slug> design`. It holds the options, then the design, then the plan as they're written.
 - The user comments inline, one thread per decision. When told there are new comments, read the threads, then reply or edit in each one.
-- The doc is a working draft. At the end of Phase 5, export it as Markdown into `plans/design/<slug>.md` and `plans/claude/<slug>.md`. From then on the repo files are the source of truth. Don't edit the doc again.
+- The doc is a working draft. At the end of Phase 5, export it as Markdown into `plans/design/<slug>.md` and `plans/implementation/<slug>.md`. From then on the repo files are the source of truth. Don't edit the doc again.
 - Small designs, or when the Claude Docs connector is unavailable or blocked (for example by plan mode): skip the doc, write the files directly, and ask about decisions with `AskUserQuestion`, one at a time, each with a recommended option.
 
 ## Phase 0 — Frame the problem
@@ -129,7 +129,7 @@ Translate the design into an implementation plan made of slices. Keep it separat
 - Each slice has its steps, files to touch, what gets tested, and the decision IDs it implements.
 - Each slice lists the interfaces it introduces (types, signatures, module boundaries) as code skeletons. The user edits these directly - it's how they own the shape of the code.
 
-Write the plan into the doc as a checklist so progress can be ticked off during implementation. Once the user approves the design, export the doc (see "Where the design lives"). Without a doc, write the plan to `plans/claude/<slug>.md` at the repo root. If plan mode blocks the write, write it first thing after approval, before any other work.
+Write the plan into the doc as a checklist so progress can be ticked off during implementation. Once the user approves the design, export the doc (see "Where the design lives"). Without a doc, write the plan to `plans/implementation/<slug>.md` at the repo root. If plan mode blocks the write, write it first thing after approval, before any other work.
 
 Then call `ExitPlanMode` with the same plan so the user can approve it and start building.
 
